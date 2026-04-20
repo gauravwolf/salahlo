@@ -26,7 +26,7 @@ export default function Dashboard() {
     topCourses: []
   });
 
-  // SAFE USER
+  // 🔐 SAFE USER
   let user = null;
   try {
     const data = localStorage.getItem("user");
@@ -37,35 +37,56 @@ export default function Dashboard() {
     localStorage.removeItem("user");
   }
 
-  // FETCH
+  // 📊 FETCH STATS
   useEffect(() => {
     const fetchStats = async () => {
-      const res = await api.get("/analytics");
-      setStats(res.data);
+      try {
+        const res = await api.get("/analytics");
+        setStats(res.data);
+      } catch (err) {
+        console.error("Analytics error:", err);
+      }
     };
     fetchStats();
   }, []);
 
-  // SOCKET
+  // 🔥 SOCKET (FIXED)
   useEffect(() => {
-    const socket = io("https://salahlo.onrender.com");
+    const socket = io("https://salahlo.onrender.com", {
+      transports: ["websocket"]
+    });
 
+    // ✅ SUCCESS EVENT
     socket.on("lead_done", (data) => {
-      setLogs((prev) => [...prev, data]);
+      const cleanData = {
+        name: data?.name || data?.lead?.name || "Unknown",
+        status: data?.status || "failed"
+      };
+
+      setLogs((prev) => [...prev, cleanData]);
 
       setStats((prev) => ({
         ...prev,
         total: prev.total + 1,
-        success: data.status === "success" ? prev.success + 1 : prev.success,
-        failed: data.status === "failed" ? prev.failed + 1 : prev.failed
+        success:
+          cleanData.status === "success"
+            ? prev.success + 1
+            : prev.success,
+        failed:
+          cleanData.status === "failed"
+            ? prev.failed + 1
+            : prev.failed
       }));
     });
 
+    // ❌ FAILED EVENT
     socket.on("lead_failed", (data) => {
-      setLogs((prev) => [
-        ...prev,
-        { name: data.name || "Unknown", status: "failed" }
-      ]);
+      const cleanData = {
+        name: data?.name || "Unknown",
+        status: "failed"
+      };
+
+      setLogs((prev) => [...prev, cleanData]);
 
       setStats((prev) => ({
         ...prev,
@@ -77,7 +98,7 @@ export default function Dashboard() {
     return () => socket.disconnect();
   }, []);
 
-  // FILTER
+  // 🔍 FILTER
   const filteredLogs = logs.filter((log) => {
     return (
       (filter === "all" || log.status === filter) &&
@@ -85,7 +106,7 @@ export default function Dashboard() {
     );
   });
 
-  // CSV
+  // 📁 EXPORT CSV
   const exportCSV = () => {
     const rows = filteredLogs.map((l) => `${l.name},${l.status}`);
     const csv = "Name,Status\n" + rows.join("\n");
@@ -99,7 +120,6 @@ export default function Dashboard() {
   return (
     <div className="p-6 space-y-6">
 
-      {/* TITLE */}
       <h1 className="text-3xl font-bold">🚀 Dashboard</h1>
 
       {/* PLAN */}
@@ -109,7 +129,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* WARNING */}
+      {/* LIMIT WARNING */}
       {user && user.leadsUsed >= user.leadLimit && (
         <div className="bg-red-500 text-white p-4 rounded-lg shadow">
           ⚠️ Daily limit reached
@@ -118,34 +138,29 @@ export default function Dashboard() {
 
       {/* STATS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-
-        <div className="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-6 rounded-xl shadow-lg">
-          <p className="opacity-80">Total Leads</p>
-          <h2 className="text-3xl font-bold">{stats.total}</h2>
+        <div className="bg-blue-500 text-white p-6 rounded-xl shadow">
+          <p>Total</p>
+          <h2 className="text-2xl">{stats.total}</h2>
         </div>
 
-        <div className="bg-gradient-to-r from-green-500 to-green-600 text-white p-6 rounded-xl shadow-lg">
-          <p className="opacity-80">Success</p>
-          <h2 className="text-3xl font-bold">{stats.success}</h2>
+        <div className="bg-green-500 text-white p-6 rounded-xl shadow">
+          <p>Success</p>
+          <h2 className="text-2xl">{stats.success}</h2>
         </div>
 
-        <div className="bg-gradient-to-r from-red-500 to-red-600 text-white p-6 rounded-xl shadow-lg">
-          <p className="opacity-80">Failed</p>
-          <h2 className="text-3xl font-bold">{stats.failed}</h2>
+        <div className="bg-red-500 text-white p-6 rounded-xl shadow">
+          <p>Failed</p>
+          <h2 className="text-2xl">{stats.failed}</h2>
         </div>
-
       </div>
 
       {/* SUCCESS RATE */}
-      <div className="bg-gradient-to-r from-purple-500 to-indigo-600 text-white p-6 rounded-xl shadow-lg">
-        <p className="opacity-80">Success Rate</p>
-        <h2 className="text-3xl font-bold">{stats.successRate}%</h2>
+      <div className="bg-purple-500 text-white p-6 rounded-xl shadow">
+        Success Rate: {stats.successRate}%
       </div>
 
       {/* CHART */}
       <div className="bg-white p-6 rounded-xl shadow">
-        <h2 className="font-bold mb-4">Daily Leads</h2>
-
         <ResponsiveContainer width="100%" height={300}>
           <LineChart data={stats.daily}>
             <CartesianGrid strokeDasharray="3 3" />
@@ -157,61 +172,32 @@ export default function Dashboard() {
         </ResponsiveContainer>
       </div>
 
-      {/* TOP DATA */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        <div className="bg-white p-6 rounded-xl shadow">
-          <h2 className="font-bold mb-3">Top Cities</h2>
-          {stats.topCities.map((c, i) => (
-            <div key={i} className="flex justify-between border-b py-1">
-              <span>{c._id || "Unknown"}</span>
-              <span>{c.count}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow">
-          <h2 className="font-bold mb-3">Top Courses</h2>
-          {stats.topCourses.map((c, i) => (
-            <div key={i} className="flex justify-between border-b py-1">
-              <span>{c._id || "Unknown"}</span>
-              <span>{c.count}</span>
-            </div>
-          ))}
-        </div>
-
-      </div>
-
       {/* FILTER */}
-      <div className="flex flex-wrap gap-4">
-        <select
-          className="border px-3 py-2 rounded-lg"
-          onChange={(e) => setFilter(e.target.value)}
-        >
+      <div className="flex gap-4">
+        <select onChange={(e) => setFilter(e.target.value)}>
           <option value="all">All</option>
           <option value="success">Success</option>
           <option value="failed">Failed</option>
         </select>
 
         <input
-          className="border px-3 py-2 rounded-lg"
           placeholder="Search..."
           onChange={(e) => setSearch(e.target.value)}
         />
 
         <button
           onClick={exportCSV}
-          className="bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700"
+          className="bg-purple-500 text-white px-3 py-1 rounded"
         >
           Export CSV
         </button>
       </div>
 
       {/* TABLE */}
-      <div className="bg-white rounded-xl shadow p-4 overflow-auto">
-        <table className="w-full text-left">
+      <div className="bg-white p-4 rounded shadow">
+        <table className="w-full">
           <thead>
-            <tr className="border-b">
+            <tr>
               <th>Name</th>
               <th>Status</th>
             </tr>
@@ -219,7 +205,7 @@ export default function Dashboard() {
 
           <tbody>
             {filteredLogs.map((log, i) => (
-              <tr key={i} className="border-b hover:bg-gray-50">
+              <tr key={i}>
                 <td>{log.name}</td>
                 <td>
                   {log.status === "success" ? "✅" : "❌"}
