@@ -2,7 +2,17 @@ import axios from "axios";
 
 export const sendWebhook = async (integration, payload) => {
   try {
-    const res = await axios.post(integration.webhookUrl, payload);
+    // ❌ no webhook URL
+    if (!integration?.webhookUrl) {
+      return {
+        success: false,
+        error: "Webhook URL missing"
+      };
+    }
+
+    const res = await axios.post(integration.webhookUrl, payload, {
+      timeout: 5000 // 🔥 prevent hanging
+    });
 
     return {
       success: true,
@@ -10,9 +20,11 @@ export const sendWebhook = async (integration, payload) => {
     };
 
   } catch (err) {
+    console.error("Webhook Error:", err.message);
+
     return {
       success: false,
-      error: err.message
+      error: err.message || "Webhook failed"
     };
   }
 };

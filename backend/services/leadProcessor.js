@@ -4,26 +4,38 @@ import FieldMapping from "../models/FieldMapping.js";
 import { applyMapping } from "./mappingService.js";
 import { sendWebhook } from "./webhookService.js";
 import LeadLog from "../models/LeadLog.js";
-import User from "../models/User.js"; // 🔥 NEW
+import User from "../models/User.js";
 
 export const processLeads = async (leads) => {
-  const io = getIO();
+  let io;
+
+  // 🔥 SAFE SOCKET
+  try {
+    io = getIO();
+  } catch {
+    io = null;
+  }
 
   for (let lead of leads) {
     try {
-      io.emit("lead_processing", lead);
+      if (io) io.emit("lead_processing", lead);
 
       const integration = await applyRules(lead);
       if (!integration) continue;
 
-      // 🔥 GET USER (for subscription)
       const user = await User.findById(integration.createdBy);
 
-      // 🔥 HARD LIMIT CHECK
+      // 🔥 SAFE DEFAULTS
+      const leadsUsed = user?.leadsUsed || 0;
+      const leadLimit = user?.leadLimit || 0;
+      const plan = user?.plan || "free";
+
+      // 🔥 LIMIT CHECK
       if (
         user &&
-        user.plan !== "enterprise" &&
-        user.leadsUsed >= user.leadLimit
+        plan !== "enterprise" &&
+        leadLimit > 0 &&
+        leadsUsed >= leadLimit
       ) {
         await LeadLog.create({
           data: lead,
@@ -33,10 +45,12 @@ export const processLeads = async (leads) => {
           error: "Daily limit reached"
         });
 
-        io.emit("lead_failed", {
-          name: lead.Name || lead.name || "Unknown",
-          error: "Daily limit reached"
-        });
+        if (io) {
+          io.emit("lead_failed", {
+            name: lead.Name || lead.name || "Unknown",
+            error: "Daily limit reached"
+          });
+        }
 
         continue;
       }
@@ -50,52 +64,55 @@ export const processLeads = async (leads) => {
         ? applyMapping(lead, mappingDoc.mapping)
         : lead;
 
-      // 🔥 normalize keys
+      // 🔥 normalize
       mappedData = {
-        name: mappedData.name || mappedData.Name || "",
-        mobile: mappedData.mobile || mappedData.Phone || "",
-        email: mappedData.email || mappedData.Email || "",
-        city: mappedData.city || mappedData.City || "",
-        course: mappedData.course || mappedData.Course || "",
+        name: mappedData?.name || mappedData?.Name || "",
+        mobile: mappedData?.mobile || mappedData?.Phone || "",
+        email: mappedData?.email || mappedData?.Email || "",
+        city: mappedData?.city || mappedData?.City || "",
+        course: mappedData?.course || mappedData?.Course || "",
         ...mappedData
       };
 
-      // 🔗 send webhook
       const result = await sendWebhook(integration, mappedData);
 
-      // 📝 save log
       await LeadLog.create({
         data: mappedData,
         integrationId: integration._id,
         clientId: integration.createdBy,
-        status: result.success ? "success" : "failed",
-        response: result.data,
-        error: result.error
+        status: result?.success ? "success" : "failed",
+        response: result?.data,
+        error: result?.error
       });
 
-      // 🔥 INCREMENT USAGE (ONLY ON SUCCESS)
-      if (user && result.success) {
-        user.leadsUsed += 1;
+      // 🔥 SAFE INCREMENT
+      if (user && result?.success) {
+        user.leadsUsed = leadsUsed + 1;
         await user.save();
       }
 
-      // 🔥 SOCKET UPDATE
-      io.emit("lead_done", {
-        name: mappedData.name,
-        status: result.success ? "success" : "failed"
-      });
+      if (io) {
+        io.emit("lead_done", {
+          name: mappedData.name,
+          status: result?.success ? "success" : "failed"
+        });
+      }
 
     } catch (err) {
+      console.error("LEAD ERROR:", err.message);
+
       await LeadLog.create({
         data: lead,
         status: "failed",
         error: err.message
       });
 
-      io.emit("lead_failed", {
-        name: lead.Name || lead.name || "Unknown",
-        error: err.message
-      });
+      if (io) {
+        io.emit("lead_failed", {
+          name: lead.Name || lead.name || "Unknown",
+          error: err.message
+        });
+      }
     }
   }
 };

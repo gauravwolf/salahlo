@@ -1,23 +1,26 @@
 import DailyCounter from "../models/DailyCounter.js";
 
-// ✅ Get today's date (India safe)
+// 🔥 SAFE DATE FORMAT (NO LOCALE ISSUE)
 const getToday = () => {
   const now = new Date();
-  return now.toLocaleDateString("en-CA"); // YYYY-MM-DD
+  return now.toISOString().split("T")[0]; // YYYY-MM-DD
 };
 
-// ✅ Check + increment limit
 export const checkAndUpdateLimit = async (integration) => {
   try {
+    // ❌ safety
+    if (!integration || !integration._id) {
+      console.log("Invalid integration");
+      return false;
+    }
+
     const today = getToday();
 
-    // 🔍 find existing counter
     let counter = await DailyCounter.findOne({
       integrationId: integration._id,
       date: today
     });
 
-    // 🆕 create if not exists
     if (!counter) {
       counter = await DailyCounter.create({
         integrationId: integration._id,
@@ -26,14 +29,14 @@ export const checkAndUpdateLimit = async (integration) => {
       });
     }
 
+    const limit = integration.dailyLimit || 0;
+
     console.log(`👉 ${integration.name} count:`, counter.count);
 
-    // ❌ limit reached
-    if (counter.count >= integration.dailyLimit) {
+    if (limit > 0 && counter.count >= limit) {
       return false;
     }
 
-    // ✅ increment
     counter.count += 1;
     await counter.save();
 
@@ -41,6 +44,6 @@ export const checkAndUpdateLimit = async (integration) => {
 
   } catch (err) {
     console.log("Daily Limit Error:", err.message);
-    return false;
+    return false; // 🔥 never crash system
   }
 };
