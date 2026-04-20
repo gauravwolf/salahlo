@@ -4,7 +4,7 @@ import dotenv from "dotenv";
 import cors from "cors";
 import http from "http";
 
-// 🔥 socket import
+// socket
 import { initSocket } from "./sockets/socket.js";
 
 // routes
@@ -21,12 +21,16 @@ import ruleRoutes from "./routes/ruleRoutes.js";
 dotenv.config();
 
 const app = express();
-
-// 🔥 create HTTP server (important for socket)
 const server = http.createServer(app);
 
-// middlewares
-app.use(cors());
+// 🔥 PORT FIX
+const PORT = process.env.PORT || 5000;
+
+// 🔥 CORS FIX
+app.use(cors({
+  origin: "*",
+}));
+
 app.use(express.json());
 
 // routes
@@ -40,22 +44,21 @@ app.use("/api/logs", logRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/rules", ruleRoutes);
 
-// test route
+// test
 app.get("/", (req, res) => {
   res.send("API Running...");
 });
 
-// DB + server start
+// DB connect
 mongoose.connect(process.env.MONGO_URI)
   .then(() => {
     console.log("MongoDB Connected");
 
-    // 🔥 init socket here
+    // socket init
     initSocket(server);
 
-    // 🔥 use server.listen (NOT app.listen)
-    server.listen(process.env.PORT, () =>
-      console.log(`Server running on port ${process.env.PORT}`)
+    server.listen(PORT, () =>
+      console.log(`Server running on port ${PORT}`)
     );
   })
   .catch(err => console.log(err));
