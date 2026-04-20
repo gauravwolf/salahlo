@@ -48,7 +48,7 @@ export default function Dashboard() {
 
   // SOCKET
   useEffect(() => {
-    const socket = io("http://localhost:5000");
+    const socket = io("https://salahlo.onrender.com");
 
     socket.on("lead_done", (data) => {
       setLogs((prev) => [...prev, data]);
